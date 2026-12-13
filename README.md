@@ -53,9 +53,19 @@ DOMAIN=example.com bash vless-xhttp.sh install
 | `DOMAIN` | 空 | 域名。留空只装后端，前置手工接 |
 | `PORT` | 10003 | 后端端口，只绑 127.0.0.1 |
 | `XHTTP_PATH` | `/xhttp-<随机>` | XHTTP 路径 |
+| `FRONT_HOST` | 同 DOMAIN | 链接里的连接地址。IP 直连时填 IP |
+| `FRONT_PORT` | 443 | 链接里的端口 |
 | `FORCE` | 0 | 1 = 重新生成凭据 |
 
 凭据存在 `/etc/vless-xhttp/client.txt`，重跑不会换。
+
+非标端口 + IP 直连的写法（前置用 `Caddyfile.8443` 时）：
+
+```bash
+DOMAIN=old.example.com FRONT_HOST=1.2.3.4 FRONT_PORT=8443 bash vless-xhttp.sh install
+```
+
+出来的是 `vless://UUID@1.2.3.4:8443?...&sni=old.example.com&host=old.example.com` —— 地址走 IP，sni 走证书域名。
 
 ## 前置（443 被占用时）
 
