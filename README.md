@@ -29,7 +29,8 @@ bash <(curl -Ls https://cdn.jsdelivr.net/gh/1314456ppp/vless-xhttp-enc@main/vles
 | 1. 安装 | 装依赖 → 下载 Xray → 生成 UUID/密钥 → 起服务 → 出链接 |
 | 2. 查看链接 | 重印客户端链接，不换凭据 |
 | 3. 状态 | 服务状态 + 端口监听 |
-| 4. 卸载 | 停服务、删配置目录 |
+| 4. 卸载 | 停服务、删配置目录、清前置片段（**保留 Xray**） |
+| 5. 彻底卸载 | 上面全部 + 删 `/usr/local/bin/xray` |
 
 也可以直接带参数跑，适合非交互环境：
 
@@ -37,8 +38,17 @@ bash <(curl -Ls https://cdn.jsdelivr.net/gh/1314456ppp/vless-xhttp-enc@main/vles
 bash vless-xhttp.sh install     # 安装（幂等，已装则只重印链接）
 bash vless-xhttp.sh info        # 查看链接
 bash vless-xhttp.sh status      # 状态
-bash vless-xhttp.sh uninstall   # 卸载
+bash vless-xhttp.sh uninstall   # 卸载，保留 Xray
+bash vless-xhttp.sh purge       # 彻底卸载，连 Xray 一起删
 ```
+
+卸载会二次确认，输入 `y` 才动手。非交互环境（`curl | bash`、脚本调用）默认拒绝删除，必须显式加 `YES=1`：
+
+```bash
+YES=1 bash vless-xhttp.sh uninstall
+```
+
+删掉的东西：服务、`/etc/vless-xhttp`、`/etc/caddy/vless.Caddyfile` + `caddy-vless` 服务、`conf.d/vless-xhttp.conf`（有才删）。**不留备份。**
 
 带域名安装时，如果 443 空闲且已装 Caddy，会自动把前置接上并签证书：
 
