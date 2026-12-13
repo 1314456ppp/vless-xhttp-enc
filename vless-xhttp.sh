@@ -358,13 +358,85 @@ do_install() {
   green "安装完成。服务名：$SERVICE（重看链接：bash <本脚本> info）"
 }
 
+remove_front() {
+  local removed=0 f
+  [[ -f /etc/caddy/vless.Caddyfile ]] && { rm -f /etc/caddy/vless.Caddyfile; removed=1; }
+  if [[ $IS_ALPINE -eq 1 ]]; then
+    if [[ -f /etc/init.d/caddy-vless ]]; then
+      rc-service caddy-vless stop >/dev/null 2>&1
+      rc-update del caddy-vless default >/dev/null 2>&1
+      rm -f /etc/init.d/caddy-vless; removed=1
+    fi
+  else
+    if [[ -f /etc/systemd/system/caddy-vless.service ]]; then
+      systemctl disable --now caddy-vless >/dev/null 2>&1
+      rm -f /etc/systemd/system/caddy-vless.service
+      systemctl daemon-reload
+      removed=1
+    fi
+  fi
+  for f in /etc/nginx/conf.d/vless-xhttp.conf /home/web/conf.d/vless-xhttp.conf; do
+    if [[ -f "$f" ]]; then
+      rm -f "$f"; removed=1
+      if nginx -t >/dev/null 2>&1; then
+        nginx -s reload >/dev/null 2>&1
+      elif docker ps --format '{{.Names}}' 2>/dev/null | grep -qx nginx; then
+        docker exec nginx nginx -s reload >/dev/null 2>&1
+      fi
+    fi
+  done
+  [[ $removed -eq 1 ]] && green "前置片段已清理" || yellow "未发现前置片段"
+}
+
 do_uninstall() {
-  yellow "卸载 $SERVICE ..."
-  svc_stop
-  [[ $IS_ALPINE -eq 1 ]] && rm -f "/etc/init.d/$SERVICE" || rm -f "/etc/systemd/system/$SERVICE.service"
-  [[ $IS_ALPINE -eq 1 ]] || systemctl daemon-reload
-  rm -rf "$WORK_DIR"
-  green "已卸载（Caddy/nginx 前置片段需手工删：/etc/caddy/vless.Caddyfile、conf.d/vless-xhttp.conf）"
+  local purge="${1:-0}" has_install=0 has_xray=0
+  [[ -f "$CONF" || -d "$WORK_DIR" ]] && has_install=1
+  [[ -f /usr/local/bin/xray ]] && has_xray=1
+
+  if [[ $has_install -eq 0 && ( "$purge" != "1" || $has_xray -eq 0 ) ]]; then
+    yellow "未检测到安装，无需卸载"; return 0
+  fi
+
+  echo
+  yellow "将删除："
+  [[ $has_install -eq 1 ]] && {
+    echo "  · 服务 $SERVICE（$([[ $IS_ALPINE -eq 1 ]] && echo openrc || echo systemd)）"
+    echo "  · 配置目录 $WORK_DIR（含凭据，删了不可恢复）"
+    echo "  · 前置片段（Caddy / nginx，存在才删）"
+  }
+  [[ "$purge" == "1" && $has_xray -eq 1 ]] && echo "  · Xray 二进制 /usr/local/bin/xray"
+  echo
+  if [[ "${YES:-0}" != "1" ]]; then
+    if [[ -t 0 ]]; then
+      local c; reading "确认删除？输入 y 继续（其他任意键取消）：" c
+      [[ "$c" != "y" && "$c" != "Y" ]] && { yellow "已取消，什么都没动"; return 0; }
+    else
+      red "非交互环境不会自动删，确认请加 YES=1"
+      yellow "例如：YES=1 bash vless-xhttp.sh uninstall"
+      return 1
+    fi
+  fi
+
+  if [[ $has_install -eq 1 ]]; then
+    yellow "卸载 $SERVICE ..."
+    svc_stop
+    if [[ $IS_ALPINE -eq 1 ]]; then rm -f "/etc/init.d/$SERVICE"
+    else rm -f "/etc/systemd/system/$SERVICE.service"; systemctl daemon-reload; fi
+    rm -rf "$WORK_DIR"
+    remove_front
+  fi
+
+  if [[ "$purge" == "1" ]]; then
+    if [[ $has_xray -eq 1 ]]; then
+      rm -f /usr/local/bin/xray && green "已删除 /usr/local/bin/xray"
+    else
+      yellow "未发现 /usr/local/bin/xray，跳过"
+    fi
+  fi
+
+  echo
+  green "卸载完成，未留备份。"
+  [[ $has_install -eq 1 ]] && yellow "客户端里那条 vless:// 链接记得自己删掉。"
 }
 
 do_status() {
@@ -383,15 +455,17 @@ menu() {
   echo "  1. 安装"
   echo "  2. 查看链接"
   echo "  3. 状态"
-  echo "  4. 卸载"
+  echo "  4. 卸载（保留 Xray）"
+  echo "  5. 彻底卸载（连 Xray 一起删）"
   echo "  0. 退出"
   echo
-  local c; reading "请选择 [0-4]：" c
+  local c; reading "请选择 [0-5]：" c
   case "$c" in
     1) do_install ;;
     2) print_link ;;
     3) do_status ;;
-    4) do_uninstall ;;
+    4) do_uninstall 0 ;;
+    5) do_uninstall 1 ;;
     0) exit 0 ;;
     *) red "无效选择" ;;
   esac
@@ -401,7 +475,8 @@ case "${1:-}" in
   install)   do_install ;;
   info)      print_link ;;
   status)    do_status ;;
-  uninstall) do_uninstall ;;
+  uninstall) do_uninstall 0 ;;
+  purge)     do_uninstall 1 ;;
   "")        [[ -t 0 ]] && menu || do_install ;;
-  *)         red "未知参数：$1（可用：install|info|status|uninstall）"; exit 1 ;;
+  *)         red "未知参数：$1（可用：install | info | status | uninstall | purge）"; exit 1 ;;
 esac
