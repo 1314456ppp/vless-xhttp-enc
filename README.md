@@ -8,21 +8,40 @@ VLESS + XHTTP + ENC + Vision，前置反代终止 TLS，后端只听 `127.0.0.1`
 
 ENC（VLESS Encryption）在 XHTTP 里，前置解了 TLS 也看不到 VLESS 内容。Vision 只有配合 ENC 才能在 XHTTP 上开，裸 XHTTP+TLS 开不了。
 
-## 部署
+## 一键安装
 
-前提：Xray >= 25.9.5（要有 `vlessenc` 子命令）、有域名、443 能对外。
+不用 clone，直接跑（root）：
 
 ```bash
-# 1. 后端（自动生成 UUID + 密钥，起 systemd 服务）
-DOMAIN=example.com ./install.sh
-
-# 2. 前置三选一
-#    A. Caddy 独占 443：把 Caddyfile 合并进 /etc/caddy/Caddyfile，caddy reload
-#    B. 443 已被 nginx 占：把 nginx.conf 放进 conf.d，nginx -t && nginx -s reload
-#    C. 443 被占且暂时没有 DNS 记录：Caddyfile.8443，复用已有证书 + 非标端口
-
-# 3. 脚本会直接打印客户端链接，导入即可
+# 后端：自动生成 UUID + 密钥 + systemd 服务，并打印客户端链接
+DOMAIN=example.com bash -c "$(curl -fsSL https://cdn.jsdelivr.net/gh/1314456ppp/vless-xhttp-enc@main/install.sh)"
 ```
+
+`raw.githubusercontent.com` 国内直连不通，上面的 jsdelivr 是镜像。要 clone 也行：
+
+```bash
+git clone https://github.com/1314456ppp/vless-xhttp-enc.git && cd vless-xhttp-enc
+DOMAIN=example.com ./install.sh
+```
+
+装完再按下面「前置」选一种把 443 接上。
+
+## 前置（三选一）
+
+- `Caddyfile` —— Caddy 独占 443，最简单
+- `nginx.conf` —— 443 已被 nginx 占，加个 server block 就行（nginx >= 1.25.1）
+- `Caddyfile.8443` —— 443 被占且暂时没有 DNS 记录时的过渡方案
+
+## 手工部署（不用脚本）
+
+照原包那套来，占位符自己填：
+
+```bash
+xray uuid        # -> UUID_HERE
+xray vlessenc    # -> 取 X25519 那组的 decryption / encryption
+```
+
+然后把 `Caddyfile` 里的 `example.com`、`/xhttp-xxxxxx`，以及后端 inbounds 里的 `UUID_HERE`、`DECRYPTION` 换成自己的，三处路径必须一模一样。
 
 ### C 方案的原理
 
