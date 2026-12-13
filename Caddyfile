@@ -1,0 +1,12 @@
+# 放 /etc/caddy/Caddyfile。已有站点就只把 handle 那段合并进去。
+# 把 example.com 和 /xhttp-xxxxxx 换成自己的，路径要和 install.sh 输出一致。
+example.com {
+	handle /xhttp-xxxxxx* {
+		reverse_proxy h2c://127.0.0.1:10003 {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "OK" 200
+	}
+}
