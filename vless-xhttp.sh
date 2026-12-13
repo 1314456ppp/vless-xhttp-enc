@@ -275,9 +275,10 @@ gen_creds() {
 
 print_link() {
   [[ -f "$CRED" ]] || { red "未安装，先跑安装"; return 1; }
-  local uuid enc path host port
+  local uuid enc path addr port sni
   uuid=$(sed -n 1p "$CRED"); enc=$(sed -n 2p "$CRED"); path=$(sed -n 3p "$CRED")
-  host=$(sed -n 4p "$CRED"); port=$(sed -n 5p "$CRED")
+  addr=$(sed -n 4p "$CRED"); port=$(sed -n 5p "$CRED"); sni=$(sed -n 6p "$CRED")
+  [[ -z "$sni" ]] && sni="$addr"
 
   echo
   skyblue "================ 后端信息 ================"
@@ -285,7 +286,7 @@ print_link() {
   yellow "UUID：$uuid"
   skyblue "========================================="
 
-  if [[ "$host" == "-" ]]; then
+  if [[ "$addr" == "-" ]]; then
     echo
     yellow "前置未配置，所以还没有可用的客户端链接。"
     echo "  1) 有域名且 443 空闲：DOMAIN=你的域名 bash <本脚本> install"
@@ -297,7 +298,7 @@ print_link() {
 
   echo
   skyblue "================ 客户端链接 ================"
-  echo "vless://$uuid@$host:$port?encryption=$enc&flow=xtls-rprx-vision&security=tls&sni=$host&fp=chrome&type=xhttp&host=$host&path=$(printf '%s' "$path" | sed 's|/|%2F|g')&mode=auto#$SERVICE"
+  echo "vless://$uuid@$addr:$port?encryption=$enc&flow=xtls-rprx-vision&security=tls&sni=$sni&fp=chrome&type=xhttp&host=$sni&path=$(printf '%s' "$path" | sed 's|/|%2F|g')&mode=auto#$SERVICE"
   skyblue "==========================================="
   echo
 }
@@ -310,6 +311,19 @@ do_install() {
 
   if [[ -f "$CONF" && "${FORCE:-0}" != "1" ]]; then
     green "检测到已安装，不重复生成凭据"
+    if [[ -f "$CRED" && -n "${DOMAIN:-}${FRONT_HOST:-}${FRONT_PORT:-}" ]]; then
+      local h p s
+      h=$(sed -n 4p "$CRED"); p=$(sed -n 5p "$CRED"); s=$(sed -n 6p "$CRED")
+      [[ -n "${DOMAIN:-}" ]] && { s="$DOMAIN"; [[ -z "${FRONT_HOST:-}" ]] && h="$DOMAIN"; }
+      [[ -n "${FRONT_HOST:-}" ]] && h="$FRONT_HOST"
+      [[ -n "${FRONT_PORT:-}" ]] && p="$FRONT_PORT"
+      if [[ "$h" != "$(sed -n 4p "$CRED")" || "$p" != "$(sed -n 5p "$CRED")" || "$s" != "$(sed -n 6p "$CRED")" ]]; then
+        printf '%s\n%s\n%s\n%s\n%s\n%s\n' \
+          "$(sed -n 1p "$CRED")" "$(sed -n 2p "$CRED")" "$(sed -n 3p "$CRED")" "$h" "$p" "$s" > "$CRED.tmp"
+        mv "$CRED.tmp" "$CRED"; chmod 600 "$CRED"
+        green "已更新链接地址：$h:$p（sni=$s）"
+      fi
+    fi
     print_link
     yellow "要重装加 FORCE=1"
     return 0
@@ -322,16 +336,22 @@ do_install() {
 
   local front_host="-" front_port="-"
   if [[ -n "$DOMAIN" ]]; then
-    if [[ "$(port_owner 443)" == "free" ]] && command -v caddy >/dev/null 2>&1; then
+    if [[ "$(port_owner 443)" == "free" ]] && command -v caddy >/dev/null 2>&1 && [[ -z "${FRONT_PORT:-}" ]]; then
       setup_caddy "$XPATH" && { front_host="$DOMAIN"; front_port=443; }
     else
-      yellow "443 已被占用，前置需手工接（见仓库 README）"
-      front_host="$DOMAIN"; front_port=443
+      yellow "前置需手工接（见仓库 README：Caddyfile / nginx.conf / Caddyfile.8443）"
+      front_host="$DOMAIN"; front_port="${FRONT_PORT:-443}"
     fi
   else
     yellow "未给域名，只装后端。稍后用 DOMAIN=你的域名 重跑即可接 443"
   fi
-  printf '%s\n%s\n%s\n%s\n%s\n' "$UUID" "$ENC" "$XPATH" "$front_host" "$front_port" > "$CRED"
+  # 手工配了非标端口前置时，用 FRONT_HOST / FRONT_PORT 覆盖链接里的地址
+  [[ -n "${FRONT_HOST:-}" ]] && front_host="$FRONT_HOST"
+  [[ -n "${FRONT_PORT:-}" ]] && front_port="$FRONT_PORT"
+  # sni 用域名（证书 CN），地址可以是 IP
+  local front_sni="$front_host"
+  [[ -n "$DOMAIN" ]] && front_sni="$DOMAIN"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$UUID" "$ENC" "$XPATH" "$front_host" "$front_port" "$front_sni" > "$CRED"
   chmod 600 "$CRED"
 
   print_link
