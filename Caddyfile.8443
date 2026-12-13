@@ -1,0 +1,15 @@
+# 443 已被占用、又暂时没有可用 DNS 记录时的过渡方案。
+# 复用手上任意一张有效证书，绑到非标端口，客户端用 IP 直连 + sni 指向证书域名。
+# 证书域名不需要解析 —— TLS 校验只比对 sni 和证书 CN，不查 DNS。
+# 把 socks5.kjames.kdns.fr / 8443 / 证书路径 / 路径 换成自己的。
+https://socks5.kjames.kdns.fr:8443 {
+	tls /home/web/certs/socks5.kjames.kdns.fr_cert.pem /home/web/certs/socks5.kjames.kdns.fr_key.pem
+	handle /xhttp-xxxxxx* {
+		reverse_proxy h2c://127.0.0.1:10003 {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "OK" 200
+	}
+}
