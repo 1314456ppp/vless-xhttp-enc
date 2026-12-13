@@ -288,7 +288,7 @@ print_link() {
   if [[ "$host" == "-" ]]; then
     echo
     yellow "前置未配置，所以还没有可用的客户端链接。"
-    echo "  1) 有域名且 443 空闲：DOMAIN=你的域名 bash $0 install"
+    echo "  1) 有域名且 443 空闲：DOMAIN=你的域名 bash <本脚本> install"
     echo "  2) 443 被 nginx 占：把仓库 nginx.conf 放进 conf.d，路径填 $path"
     echo "  3) 都没有：用 Caddyfile.8443 复用已有证书走非标端口"
     echo
@@ -335,7 +335,7 @@ do_install() {
   chmod 600 "$CRED"
 
   print_link
-  green "安装完成。服务名：$SERVICE（重看链接：bash $0 info）"
+  green "安装完成。服务名：$SERVICE（重看链接：bash <本脚本> info）"
 }
 
 do_uninstall() {
